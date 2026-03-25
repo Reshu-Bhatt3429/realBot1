@@ -17,7 +17,6 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from config import (
-    HEDGE_SIZE_USDC, CHEAP_SIDE_MAX,
     MAIN_BET_SIZE_USDC, DIRECTION_THRESHOLD, MAIN_BET_DELAY_SEC,
     ADDON_SIZE_USDC, ADDON_DELAY_SEC, ADDON_THRESHOLD,
     MAX_TOTAL_USDC, MAX_ONE_SIDE_USDC,
@@ -72,8 +71,7 @@ class MarketPosition:
     Tracks the full both-sides position for one market (one asset).
 
     Phases:
-        WAIT    — market found, waiting for open
-        HEDGE   — small hedge placed on cheap side, watching direction
+        WAIT    — market found, waiting for direction signal
         MAIN    — main directional bet placed, may add-on
         HOLD    — fully positioned, holding to expiry or profit exit
         CLOSED  — position resolved or exited
@@ -85,7 +83,7 @@ class MarketPosition:
     up:   Optional[Side] = None
     down: Optional[Side] = None
 
-    phase: str = "WAIT"          # WAIT → HEDGE → MAIN → HOLD → CLOSED
+    phase: str = "WAIT"          # WAIT → MAIN → HOLD → CLOSED
     lean: Optional[str] = None   # "UP" or "DOWN" — which direction we favor
     addon_done: bool = False
     early_exit: bool = False
@@ -128,7 +126,7 @@ class MarketPosition:
 
 class HedgeEngine:
     """
-    Manages both-sides positions across BTC and ETH markets.
+    Manages directional positions across BTC markets.
 
     Call update() on each loop iteration — it decides what to buy/sell.
     """
@@ -158,7 +156,6 @@ class HedgeEngine:
         Main decision loop for one asset.
 
         Called every second. Decides whether to:
-        - Place initial hedge
         - Place main directional bet
         - Add to winning side
         - Exit early for profit
@@ -173,18 +170,12 @@ class HedgeEngine:
         market = pos.market
         neg_risk = market.get("neg_risk", False)
 
-        # ── Phase: WAIT → HEDGE (skip straight to watching) ───
+        # ── Phase: WAIT → MAIN (detect direction, place bet) ──
         if pos.phase == "WAIT":
             if remaining is None or remaining > 300:
                 return  # Market hasn't started yet
-            # Skip hedge order book fetch — go straight to watching
-            # for directional signal to fire the fast bet
-            pos.phase = "HEDGE"
-            logger.info(f"  ⚡ [{asset.upper()}] ARMED — waiting for first tick")
 
-        # ── Phase: HEDGE → MAIN (FAST PATH) ────────────────────
-        elif pos.phase == "HEDGE":
-            if remaining is None or remaining < ENTRY_DEADLINE_SEC:
+            if remaining < ENTRY_DEADLINE_SEC:
                 pos.phase = "HOLD"
                 return
 
@@ -192,10 +183,9 @@ class HedgeEngine:
                 return
 
             if abs(move_pct) < DIRECTION_THRESHOLD:
-                return  # No tick yet
+                return  # No signal yet
 
-            # FAST: direction detected → submit immediately at fixed limit
-            # Skip order book fetch (~300ms) — use FAST_LIMIT_PRICE instead
+            # Direction detected → place directional bet at fixed limit
             main_dir = "UP" if move_pct > 0 else "DOWN"
             pos.lean = main_dir
 
@@ -223,7 +213,7 @@ class HedgeEngine:
                 main_side_obj.add_fill(budget, ask)
                 pos.phase = "MAIN"
                 logger.info(
-                    f"  ⚡ [{asset.upper()}] FAST BET: {main_dir} "
+                    f"  ⚡ [{asset.upper()}] BET: {main_dir} "
                     f"${budget:.2f} @ ${ask:.2f} "
                     f"(move={move_pct:+.4f}%, {pos.elapsed:.1f}s in)"
                 )

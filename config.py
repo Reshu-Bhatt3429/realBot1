@@ -31,7 +31,7 @@ LIVE_TRADING = os.environ.get("LIVE_TRADING", "false").lower() in ("true", "1", 
 # ═══════════════════════════════════════════════════════════════
 
 WINDOW_SEC = 300            # 5-minute markets
-ASSETS = ["btc", "eth"]     # Trade both simultaneously
+ASSETS = ["btc"]             # Trade BTC only
 
 # Slug patterns: btc-updown-5m-{ts}, eth-updown-5m-{ts}
 SLUG_PATTERN = "{asset}-updown-5m-{ts}"
@@ -79,7 +79,7 @@ PROFIT_CHECK_INTERVAL = 10     # Check every 10 seconds
 #  RISK CONTROLS
 # ═══════════════════════════════════════════════════════════════
 
-MAX_DAILY_LOSS_USDC     = 20.0   # Stop trading for the day after $20 loss
+MAX_DAILY_LOSS_USDC     = 15.0   # Stop trading for the day after $15 loss
 MAX_CONSECUTIVE_LOSSES  = 6      # Pause after 6 straight losing markets
 LOSS_COOLDOWN_SEC       = 1800   # 30-minute cooldown after loss streak
 
